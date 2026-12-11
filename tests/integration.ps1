@@ -15,27 +15,26 @@ function Assert-True([bool]$Condition, [string]$Message) {
     if (-not $Condition) { throw $Message }
 }
 
-function Invoke-Wtime([string[]]$Arguments, [string]$InputText = '') {
+function Invoke-Wtime([string[]]$Arguments, [switch]$KeepInputOpen) {
     $startInfo = [System.Diagnostics.ProcessStartInfo]::new()
     $startInfo.FileName = $Wtime
     $startInfo.UseShellExecute = $false
     $startInfo.RedirectStandardInput = $true
     $startInfo.RedirectStandardOutput = $true
     $startInfo.RedirectStandardError = $true
+    $startInfo.StandardInputEncoding = [System.Text.UTF8Encoding]::new($false)
     $startInfo.StandardOutputEncoding = [System.Text.UTF8Encoding]::new($false)
     $startInfo.StandardErrorEncoding = [System.Text.UTF8Encoding]::new($false)
     foreach ($argument in $Arguments) { $startInfo.ArgumentList.Add($argument) }
     $process = [System.Diagnostics.Process]::new()
     $process.StartInfo = $startInfo
+    $inputStream = $null
     try {
         [void]$process.Start()
         $stdout = $process.StandardOutput.ReadToEndAsync()
         $stderr = $process.StandardError.ReadToEndAsync()
-        if ($InputText.Length) {
-            $bytes = [System.Text.Encoding]::UTF8.GetBytes($InputText)
-            $process.StandardInput.BaseStream.Write($bytes, 0, $bytes.Length)
-        }
-        $process.StandardInput.Close()
+        $inputStream = $process.StandardInput.BaseStream
+        if (-not $KeepInputOpen) { $inputStream.Close() }
         if (-not $process.WaitForExit(30000)) {
             $process.Kill($true)
             throw 'Command timed out'
@@ -46,6 +45,7 @@ function Invoke-Wtime([string[]]$Arguments, [string]$InputText = '') {
             Err = $stderr.GetAwaiter().GetResult()
         }
     } finally {
+        if ($inputStream) { $inputStream.Dispose() }
         $process.Dispose()
     }
 }
@@ -102,11 +102,12 @@ switch ($Case) {
         }
     }
     'streams' {
-        $payload = "stdin/stdout: $([char]0x6D4B)`0`r`nsecond line`n"
-        $result = Invoke-Wtime @($Probe, 'streams') $payload
+        # Keep the parent's input pipe open. An inherited child stdin would block;
+        # NUL must return EOF immediately, independently of that pipe.
+        $result = Invoke-Wtime @($Probe, 'streams') -KeepInputOpen
         Assert-True ($result.Code -eq 0 -and $result.Out -eq '') 'Child input/output was not isolated'
         Assert-True (-not $result.Err.Contains('probe stderr') -and $result.Err.Contains('wtime (launched process):')) 'Child stderr was not suppressed or metrics are missing'
-        $result = Invoke-Wtime @('--show-output', $Probe, 'streams') $payload
+        $result = Invoke-Wtime @('--show-output', $Probe, 'streams') -KeepInputOpen
         Assert-True ($result.Code -eq 0 -and $result.Out -ceq "probe stdout`n") 'Show-output did not preserve stdout or child stdin was inherited'
         Assert-True ($result.Err.Contains('probe stderr') -and $result.Err.Contains('wtime (launched process):')) 'Show-output did not preserve stderr or metrics'
     }
