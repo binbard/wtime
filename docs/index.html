@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="wtime: a small Windows command-line timer. Measure elapsed time, CPU, peak memory, and I/O without polling.">
+  <title>wtime — a Windows command-line timer</title>
+  <link rel="canonical" href="https://binbard.github.io/wtime/">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header>
+    <p class="breadcrumb"><a href="https://github.com/binbard">binbard</a> / tools</p>
+    <h1>wtime <small>a Windows command-line timer</small></h1>
+    <nav aria-label="Navigation"><a href="#usage">Usage</a> · <a href="#build">Build</a> · <a href="#metrics">Metrics</a> · <a href="https://github.com/binbard/wtime/releases">Downloads</a> · <a href="https://github.com/binbard/wtime">Source</a></nav>
+  </header>
+  <main id="main">
+    <p>Put <code>wtime</code> before a command to see how long it takes and which resources it uses. Written in one C file. No polling, tracing, or injected code.</p>
+    <h2 id="usage">Usage</h2>
+    <pre><code>wtime ls
+wtime cmd /c dir
+wtime "C:\path with spaces\program.exe" argument</code></pre>
+    <p>Only the report is shown. Child stdin reads from <code>NUL</code> (EOF), and child stdout/stderr are discarded, matching Hyperfine's defaults. Use <code>wtime --show-output ls</code> to see command output for debugging.</p>
+    <details open>
+      <summary>Example report</summary>
+      <pre><code>wtime (launched process):
+  Elapsed:           0.055279 s
+  User CPU:          0.000000 s
+  Kernel CPU:        0.031250 s
+  Average cores:     0.5653
+  Peak working set:  7913472 bytes (7.547 MiB)
+  Peak commit:       6205440 bytes (5.918 MiB)
+  Read bytes:        6119 bytes (0.006 MiB)
+  Write bytes:       0 bytes (0.000 MiB)
+  Read I/O ops:      6
+  Write I/O ops:     0
+  Other I/O ops:     524
+  CPU cycles:        109208329
+  Exit code:         0 (0x00000000)</code></pre>
+      <p class="small">An example <code>ls</code> run. Results vary with the command and system.</p>
+    </details>
+    <h2 id="build">Build</h2>
+    <p>Requires Windows, CMake 3.25+, Ninja, MinGW-w64 GCC, and PowerShell 7 for tests.</p>
+    <pre><code>git clone https://github.com/binbard/wtime.git
+cd wtime
+cmake --preset gcc-release
+cmake --build --preset gcc-release
+ctest --preset gcc-release
+.\build\gcc-release\wtime.exe cmd /c dir</code></pre>
+    <p>Visual Studio 2022 is supported through the <code>msvc-release</code> preset. Both compilers also have Debug presets. See the <a href="https://github.com/binbard/wtime#readme">README</a> for full instructions.</p>
+    <p>For a standalone build with GCC:</p>
+    <pre><code>gcc -O2 -municode wtime.c -o wtime.exe -lpsapi</code></pre>
+    <p>Build output belongs in <code>build/</code>. Installed and packaged executables go in <code>bin/</code>. Add that directory to PATH to use <code>wtime</code> from anywhere.</p>
+    <h2 id="metrics">What it measures</h2>
+    <table>
+      <thead><tr><th scope="col">Metric</th><th scope="col">Meaning</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Elapsed time</th><td>Time from process launch to completion, including parent wakeup delay.</td></tr>
+        <tr><th scope="row">User / kernel CPU</th><td>CPU time across all threads, split by execution mode.</td></tr>
+        <tr><th scope="row">Average cores</th><td>Total CPU time divided by elapsed time. Can exceed 1.</td></tr>
+        <tr><th scope="row">Peak working set</th><td>Peak resident memory, including shared pages.</td></tr>
+        <tr><th scope="row">Peak commit</th><td>Peak private committed memory; not actual pagefile disk usage.</td></tr>
+        <tr><th scope="row">I/O bytes / operations</th><td>Process I/O accounting; not physical disk traffic.</td></tr>
+        <tr><th scope="row">CPU cycles</th><td>Windows' cumulative process cycle accounting.</td></tr>
+        <tr><th scope="row">Exit code</th><td>The command's exit status, also returned by wtime.</td></tr>
+      </tbody>
+    </table>
+    <h2>Notes</h2>
+    <ul>
+      <li>Measures the launched process only, not its child processes.</li>
+      <li>Metrics go to stderr. The normal run uses no pipes or forwarding threads.</li>
+      <li>There is a small fixed setup and measurement cost. Very short commands can report zero CPU time.</li>
+      <li><code>ls</code> must be an executable on PATH. Invoke a shell explicitly for aliases and built-ins.</li>
+      <li>Programs may behave differently when output goes to NUL. Showing output also affects timing.</li>
+    </ul>
+  </main>
+  <footer><a href="https://github.com/binbard/wtime/blob/main/LICENSE">MIT license</a> · <a href="https://github.com/binbard/wtime/issues">Report a bug</a> · <a href="https://github.com/binbard/wtime">GitHub</a></footer>
+</body>
+</html>
