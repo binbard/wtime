@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="wtime is a small Windows command benchmark. Measure runtime, CPU, peak memory, and I/O without polling. One C file, MIT licensed.">
+  <meta name="theme-color" content="#f6f4ee">
+  <meta property="og:title" content="wtime — Make time measurable.">
+  <meta property="og:description" content="A clear resource report for your Windows commands. One C file. No polling.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://binbard.github.io/wtime/">
+  <title>wtime — Make time measurable.</title>
+  <link rel="canonical" href="https://binbard.github.io/wtime/">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="masthead page">
+    <a class="brand" href="./" aria-label="wtime home"><span class="brand-mark" aria-hidden="true">w.</span><span>wtime<small>WINDOWS TIMING UTILITY</small></span></a>
+    <nav aria-label="Main navigation"><a href="#report">The report</a><a href="#build">Build &amp; run</a><a class="repo-link" href="https://github.com/binbard/wtime">Source code ↗</a></nav>
+  </header>
+  <main id="main">
+    <section class="hero page">
+      <div class="hero-text">
+        <p class="kicker">A SMALL TOOL FOR THE DETAILS THAT COUNT</p>
+        <h1>Make time<br><em>measurable.</em></h1>
+        <p class="lead">How long did it take? How much CPU and memory did it use? Put <code>wtime</code> before a Windows command and get the whole report.</p>
+        <a class="primary-link" href="#build">Get started <span aria-hidden="true">↗</span></a>
+        <div class="specs"><span>Single C file</span><span>No polling</span><span>MIT licensed</span></div>
+      </div>
+      <figure class="instrument">
+        <div class="instrument-heading"><span>FIG. 01 / ELAPSED TIME</span><span class="live-dot" aria-hidden="true"></span></div>
+        <svg class="dial" viewBox="0 0 340 340" role="img" aria-label="Illustrated stopwatch">
+          <rect x="153" y="9" width="34" height="12" rx="3" fill="#222820"/>
+          <path d="M170 21v18M274 51l12 12" stroke="#222820" stroke-width="8"/>
+          <circle cx="170" cy="184" r="142" fill="#fffef9" stroke="#222820" stroke-width="2"/>
+          <circle cx="170" cy="184" r="126" fill="none" stroke="#87897f" stroke-width="8" stroke-dasharray="1 12.195"/>
+          <path d="M170 63v18M291 184h-18M170 305v-18M49 184h18" stroke="#222820" stroke-width="3"/>
+          <text x="170" y="105" text-anchor="middle">60</text><text x="250" y="190" text-anchor="middle">15</text><text x="170" y="277" text-anchor="middle">30</text><text x="90" y="190" text-anchor="middle">45</text>
+          <circle cx="170" cy="184" r="74" fill="none" stroke="#e7e4da"/>
+          <path d="M170 184l53-88M170 184l-11 19" stroke="#b53a29" stroke-width="3" stroke-linecap="round"/>
+          <circle cx="170" cy="184" r="7" fill="#b53a29"/>
+        </svg>
+        <div class="dial-reading"><strong>0.488797</strong><span>SECONDS</span></div>
+        <figcaption>One command. A precise starting point.<br><span>Illustration with example timing.</span></figcaption>
+      </figure>
+    </section>
+    <div class="command-strip page"><span class="strip-label">YOUR COMMAND,<br>WITH ONE ADDITION.</span><code><b>wtime</b> ls</code><a href="#build">Run your first benchmark <span aria-hidden="true">→</span></a></div>
+
+    <section class="report-section page" id="report">
+      <div class="section-intro"><p class="kicker">01 / READ THE REPORT</p><h2>Time is only<br>part of the story.</h2><p>Windows already tracks the counters. wtime reads them once after the process exits, then puts the useful numbers together.</p><p class="margin-note">The values here illustrate a single run. Your results depend on the command and the machine.</p></div>
+      <div class="report-sheet">
+        <div class="sheet-heading"><span>PROCESS RESOURCE REPORT</span><span class="sample-label">EXAMPLE</span></div>
+        <table><caption class="sr-only">Example metrics from a command</caption><thead><tr><th scope="col">Metric</th><th scope="col">Value</th></tr></thead><tbody>
+          <tr class="group"><th colspan="2" scope="colgroup">TIME &amp; CPU</th></tr>
+          <tr><th scope="row">Elapsed</th><td>0.488797 <small>s</small></td></tr>
+          <tr><th scope="row">User CPU</th><td>0.046875 <small>s</small></td></tr>
+          <tr><th scope="row">Kernel CPU</th><td>0.015625 <small>s</small></td></tr>
+          <tr><th scope="row">Average cores</th><td>0.1279</td></tr>
+          <tr class="group"><th colspan="2" scope="colgroup">PEAK MEMORY</th></tr>
+          <tr><th scope="row">Working set</th><td>7.977 <small>MiB</small></td></tr>
+          <tr><th scope="row">Private commit</th><td>5.965 <small>MiB</small></td></tr>
+          <tr class="group"><th colspan="2" scope="colgroup">ACTIVITY</th></tr>
+          <tr><th scope="row">Read / write bytes</th><td>5878 / 28</td></tr>
+          <tr><th scope="row">I/O ops: read / write / other</th><td>6 / 1 / 566</td></tr>
+          <tr><th scope="row">CPU cycles</th><td>115364668</td></tr>
+          <tr class="exit"><th scope="row">Exit code</th><td>0 <small>SUCCESS</small></td></tr>
+        </tbody></table>
+      </div>
+    </section>
+
+    <section class="method page"><p class="kicker">A FEW API CALLS. NO SAMPLING LOOP.</p><div class="method-steps"><article><span>1.</span><h3>Launch.</h3><p>Start the executable directly, with its original arguments.</p></article><article><span>2.</span><h3>Wait.</h3><p>Block until it exits. No periodic wakeups to collect samples.</p></article><article><span>3.</span><h3>Read.</h3><p>Query lifetime totals and peaks, then print the report.</p></article></div></section>
+
+    <section class="build-section" id="build"><div class="page build-layout">
+      <div><p class="kicker">02 / PUT IT TO WORK</p><h2>Ready when<br>you are.</h2><p>Build with CMake 3.25+, Ninja, MinGW-w64 GCC, and PowerShell 7. Visual Studio 2022 presets are included too.</p><a class="underlined" href="https://github.com/binbard/wtime/releases">Browse releases ↗</a></div>
+      <div class="recipe"><div class="recipe-title"><span>BUILD FROM SOURCE</span><span>PowerShell</span></div><pre><code><span class="comment"># Clone</span>
+git clone https://github.com/binbard/wtime.git
+cd wtime
+
+<span class="comment"># Build and test</span>
+cmake --preset gcc-release
+cmake --build --preset gcc-release
+ctest --preset gcc-release
+
+<span class="comment"># Measure a command</span>
+.\build\gcc-release\wtime.exe cmd /c dir</code></pre><a href="https://github.com/binbard/wtime#readme">Read the complete guide <span aria-hidden="true">→</span></a></div>
+    </div></section>
+
+    <section class="notes page"><div><p class="kicker">03 / THE FINE PRINT</p><h2>Useful numbers.<br>Clear boundaries.</h2></div><div class="note-list">
+      <details open><summary>What gets measured?</summary><p>The launched process only; child processes are excluded. Elapsed time includes launch and parent wakeup delay. Very short commands can report zero CPU time because of Windows accounting granularity.</p></details>
+      <details open><summary>What happens to input and output?</summary><p>Like Hyperfine's defaults, child stdin gets EOF and stdout/stderr go to NUL. Only the report is shown. Use <code>--show-output</code> explicitly to see child output for debugging; rendering output affects timing.</p></details>
+      <details><summary>How should I interpret memory and I/O?</summary><p>Working set includes shared resident pages. Private commit is not actual pagefile disk usage. I/O counters describe process activity, not physical disk traffic. Average cores is total CPU time divided by elapsed time.</p></details>
+      <details><summary>Does this add overhead?</summary><p>There is a small fixed setup and measurement cost. No polling, tracing, or injected code runs during the command. Programs may behave differently when their output goes to NUL.</p></details>
+      <details><summary>Can I run shell commands?</summary><p><code>ls</code> must be an executable on PATH. For shell built-ins and aliases, invoke the shell explicitly, such as <code>wtime cmd /c dir</code>. Commands that need input can read a file or use explicit shell redirection.</p></details>
+    </div></section>
+  </main>
+  <footer class="page"><a class="brand" href="./"><span class="brand-mark" aria-hidden="true">w.</span><span>wtime</span></a><p>Measure carefully. Build simply.</p><div><a href="https://github.com/binbard/wtime/blob/main/LICENSE">MIT license</a><a href="https://github.com/binbard/wtime/issues">Issues</a><a href="https://github.com/binbard/wtime">GitHub ↗</a></div></footer>
+</body>
+</html>

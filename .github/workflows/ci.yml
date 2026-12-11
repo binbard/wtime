@@ -1,0 +1,89 @@
+name: Windows CI and releases
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.preset }}
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        preset: [gcc-release, gcc-debug, msvc-release, msvc-debug]
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Install GCC
+        if: startsWith(matrix.preset, 'gcc-')
+        id: msys2
+        uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2
+        with:
+          msystem: UCRT64
+          install: mingw-w64-ucrt-x86_64-gcc
+      - name: Add GCC to PATH
+        if: startsWith(matrix.preset, 'gcc-')
+        env:
+          MSYS2_LOCATION: ${{ steps.msys2.outputs.msys2-location }}
+        run: Add-Content -LiteralPath $env:GITHUB_PATH -Value "$env:MSYS2_LOCATION/ucrt64/bin"
+      - name: Configure
+        run: cmake --preset ${{ matrix.preset }}
+      - name: Build
+        run: cmake --build --preset ${{ matrix.preset }}
+      - name: Test
+        run: ctest --preset ${{ matrix.preset }}
+      - name: Package ZIP and SHA256
+        if: endsWith(matrix.preset, '-release')
+        run: cpack --preset ${{ matrix.preset }}
+      - name: Upload packages
+        if: endsWith(matrix.preset, '-release')
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: wtime-${{ matrix.preset }}
+          path: |
+            build/${{ matrix.preset }}/packages/*.zip
+            build/${{ matrix.preset }}/packages/*.sha256
+          if-no-files-found: error
+
+  release:
+    name: Publish tagged release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: windows-2022
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Verify release tag
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          $source = Get-Content -Raw CMakeLists.txt
+          $version = [regex]::Match($source, 'project\(wtime VERSION ([0-9]+\.[0-9]+\.[0-9]+)').Groups[1].Value
+          if ($env:RELEASE_TAG -ne "v$version") { throw 'Release tag must match the CMake project version' }
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          pattern: wtime-*-release
+          path: release
+          merge-multiple: true
+      - name: Publish ZIPs and checksums
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          $assets = @(Get-ChildItem -LiteralPath release -File | ForEach-Object { $_.FullName })
+          if ($assets.Count -ne 4) { throw 'Expected two ZIPs and two SHA256 files' }
+          gh release create $env:RELEASE_TAG @assets --verify-tag --title $env:RELEASE_TAG --notes-file CHANGELOG.md

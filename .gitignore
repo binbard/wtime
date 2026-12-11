@@ -1,0 +1,9 @@
+/build/
+/CMakeUserPresets.json
+/.vs/
+*.exe
+*.obj
+*.o
+*.pdb
+*.ilk
+*.idb
