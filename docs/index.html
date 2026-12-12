@@ -13,10 +13,27 @@
   <header>
     <p class="breadcrumb"><a href="https://github.com/binbard">binbard</a> / tools</p>
     <h1>wtime <small>a Windows command-line timer</small></h1>
-    <nav aria-label="Navigation"><a href="#usage">Usage</a> · <a href="#build">Build</a> · <a href="#metrics">Metrics</a> · <a href="https://github.com/binbard/wtime/releases">Downloads</a> · <a href="https://github.com/binbard/wtime">Source</a></nav>
+    <nav aria-label="Navigation"><a href="#install">Install</a> · <a href="#usage">Usage</a> · <a href="#build">Build</a> · <a href="#metrics">Metrics</a> · <a href="https://github.com/binbard/wtime/releases">Downloads</a> · <a href="https://github.com/binbard/wtime">Source</a></nav>
   </header>
   <main id="main">
     <p>Put <code>wtime</code> before a command to see how long it takes and which resources it uses. Written in one C file. No polling, tracing, or injected code.</p>
+    <h2 id="install">Install / uninstall</h2>
+    <p>Windows x64. Choose one of these methods.</p>
+    <h3>Scoop</h3>
+    <p>With <a href="https://scoop.sh/">Scoop</a> installed:</p>
+    <pre><code>scoop bucket add binbard https://github.com/binbard/scoop-binbard
+scoop install binbard/wtime</code></pre>
+    <p>Update:</p>
+    <pre><code>scoop update wtime</code></pre>
+    <p>Uninstall:</p>
+    <pre><code>scoop uninstall wtime</code></pre>
+    <h3>Direct PowerShell</h3>
+    <p>No administrator rights needed. Downloads the latest release, verifies its SHA256 checksum, and adds <code>%LOCALAPPDATA%\Programs\wtime\bin</code> to your user PATH.</p>
+    <p>Install or update to the latest release:</p>
+    <pre><code>irm https://raw.githubusercontent.com/binbard/wtime/main/docs/install.ps1 | iex</code></pre>
+    <p>Uninstall the direct installation and remove its PATH entry:</p>
+    <pre><code>irm https://raw.githubusercontent.com/binbard/wtime/main/docs/uninstall.ps1 | iex</code></pre>
+    <p class="small">Run these in PowerShell. Open a new terminal after installation. Re-run the install command to update. <a href="install.ps1">View installer</a> · <a href="uninstall.ps1">View uninstaller</a></p>
     <h2 id="usage">Usage</h2>
     <pre><code>wtime ls
 wtime -v ls
