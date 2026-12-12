@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0 - Unreleased
+## 0.1.0 - 2026-12-12
 
 - Run a Windows command and collect elapsed time, CPU time, average cores,
   peak memory, I/O bytes and operations, CPU cycles, and exit status without polling.
