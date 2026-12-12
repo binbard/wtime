@@ -19,26 +19,37 @@
     <p>Put <code>wtime</code> before a command to see how long it takes and which resources it uses. Written in one C file. No polling, tracing, or injected code.</p>
     <h2 id="usage">Usage</h2>
     <pre><code>wtime ls
+wtime -v ls
 wtime cmd /c dir
 wtime "C:\path with spaces\program.exe" argument</code></pre>
-    <p>Only the report is shown. Child stdin reads from <code>NUL</code> (EOF), and child stdout/stderr are discarded, matching Hyperfine's defaults. Use <code>wtime --show-output ls</code> to see command output for debugging.</p>
+    <p>Only the report is shown. Child stdin reads from <code>NUL</code> (EOF), and child stdout/stderr are discarded. Use <code>wtime --show-output ls</code> to see command output for debugging.</p>
     <details open>
-      <summary>Example report</summary>
-      <pre><code>wtime (launched process):
-  Elapsed:           0.055279 s
+      <summary>Default report</summary>
+      <pre><code>C:\Program Files\Git\usr\bin\ls.exe (PID 1234):
+  Elapsed:           0.045392 s
+  CPU time:          0.031250 s (100% kernel)
+  Avg cores:         0.6885
+  Memory:            5.832 MiB
+  Read/Write:        483 B / 0 B</code></pre>
+      <p class="small">Example values. Memory is peak private commit; byte counts use appropriate units. Durations of a minute or more also show minutes/seconds, for example <code>166.564389 s (2m 46s)</code>.</p>
+    </details>
+    <details>
+      <summary>Verbose report: <code>wtime -v ls</code></summary>
+      <pre><code>C:\Program Files\Git\usr\bin\ls.exe (PID 1234):
+  Wall time:         0.045392 s
   User CPU:          0.000000 s
   Kernel CPU:        0.031250 s
-  Average cores:     0.5653
-  Peak working set:  7913472 bytes (7.547 MiB)
-  Peak commit:       6205440 bytes (5.918 MiB)
-  Read bytes:        6119 bytes (0.006 MiB)
-  Write bytes:       0 bytes (0.000 MiB)
-  Read I/O ops:      6
+  Average cores:     0.6885
+  Peak working set:  7892992 bytes (7.527 MiB)
+  Peak commit:       6115328 bytes (5.832 MiB)
+  Read bytes:        483 bytes
+  Write bytes:       0 bytes
+  Read I/O ops:      5
   Write I/O ops:     0
-  Other I/O ops:     524
-  CPU cycles:        109208329
-  Exit code:         0 (0x00000000)</code></pre>
-      <p class="small">An example <code>ls</code> run. Results vary with the command and system.</p>
+  Other I/O ops:     513
+  CPU cycles:        93668191
+  Exit code:         0</code></pre>
+      <p class="small"><code>--verbose</code> is equivalent to <code>-v</code>. Results vary with the command and system.</p>
     </details>
     <h2 id="build">Build</h2>
     <p>Requires Windows, CMake 3.25+, Ninja, MinGW-w64 GCC, and PowerShell 7 for tests.</p>
@@ -53,6 +64,7 @@ ctest --preset gcc-release
     <pre><code>gcc -O2 -municode wtime.c -o wtime.exe -lpsapi</code></pre>
     <p>Build output belongs in <code>build/</code>. Installed and packaged executables go in <code>bin/</code>. Add that directory to PATH to use <code>wtime</code> from anywhere.</p>
     <h2 id="metrics">What it measures</h2>
+    <p>The default report is a short summary. Use <code>-v</code> for all metrics below.</p>
     <table>
       <thead><tr><th scope="col">Metric</th><th scope="col">Meaning</th></tr></thead>
       <tbody>

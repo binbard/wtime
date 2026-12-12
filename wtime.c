@@ -102,6 +102,61 @@ static void report_error(const char *operation, DWORD error)
             count ? message : "");
 }
 
+static void print_wide(const wchar_t *text)
+{
+    HANDLE output = GetStdHandle(STD_ERROR_HANDLE);
+    DWORD mode, written;
+    int size;
+    char *utf8;
+
+    fflush(stderr);
+    if (GetConsoleMode(output, &mode) &&
+        WriteConsoleW(output, text, (DWORD)wcslen(text), &written, NULL))
+        return;
+    size = WideCharToMultiByte(CP_UTF8, 0, text, -1, NULL, 0, NULL, NULL);
+    utf8 = size > 0 ? HeapAlloc(GetProcessHeap(), 0, (SIZE_T)size) : NULL;
+    if (!utf8) {
+        fputs("[unavailable]", stderr);
+        return;
+    }
+    if (WideCharToMultiByte(CP_UTF8, 0, text, -1, utf8, size, NULL, NULL))
+        fputs(utf8, stderr);
+    HeapFree(GetProcessHeap(), 0, utf8);
+}
+
+static void report_launch_error(const wchar_t *program, DWORD error)
+{
+    const char *reason = NULL;
+    wchar_t message[512];
+    DWORD count;
+
+    switch (error) {
+    case ERROR_FILE_NOT_FOUND:
+    case ERROR_PATH_NOT_FOUND: reason = "program not found"; break;
+    case ERROR_ACCESS_DENIED: reason = "access denied"; break;
+    case ERROR_BAD_EXE_FORMAT:
+    case ERROR_EXE_MACHINE_TYPE_MISMATCH: reason = "not a valid executable"; break;
+    case ERROR_ELEVATION_REQUIRED: reason = "administrator privileges required"; break;
+    }
+    fputs("Error: Failed to run command '", stderr);
+    print_wide(program);
+    fputs("': ", stderr);
+    if (reason) {
+        fputs(reason, stderr);
+    } else {
+        count = FormatMessageW(FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS,
+                               NULL, error, 0, message, 512, NULL);
+        while (count && (message[count - 1] == L'\r' || message[count - 1] == L'\n' ||
+                         message[count - 1] == L'.'))
+            message[--count] = L'\0';
+        if (count)
+            print_wide(message);
+        else
+            fputs("unable to start program", stderr);
+    }
+    fputc('\n', stderr);
+}
+
 static double cpu_seconds(FILETIME time)
 {
     ULARGE_INTEGER value;
@@ -110,10 +165,55 @@ static double cpu_seconds(FILETIME time)
     return (double)value.QuadPart / 10000000.0;
 }
 
+static void format_seconds(char *buffer, size_t size, double seconds)
+{
+    unsigned long long whole = (unsigned long long)seconds;
+    if (whole >= 3600)
+        snprintf(buffer, size, "%.6f s (%lluh %llum %llus)", seconds,
+                 whole / 3600, whole / 60 % 60, whole % 60);
+    else if (whole >= 60)
+        snprintf(buffer, size, "%.6f s (%llum %llus)", seconds, whole / 60, whole % 60);
+    else
+        snprintf(buffer, size, "%.6f s", seconds);
+}
+
+static void format_bytes(char *buffer, size_t size, unsigned long long bytes)
+{
+    static const char *units[] = {"B", "KiB", "MiB", "GiB", "TiB", "PiB", "EiB"};
+    double value = (double)bytes;
+    unsigned int unit = 0;
+
+    if (bytes < 1024) {
+        snprintf(buffer, size, "%llu B", bytes);
+        return;
+    }
+    while (value >= 1024.0 && unit < sizeof(units) / sizeof(units[0]) - 1) {
+        value /= 1024.0;
+        ++unit;
+    }
+    snprintf(buffer, size, "%.3f %s", value, units[unit]);
+}
+
 static void print_bytes(const char *label, unsigned long long bytes)
 {
-    fprintf(stderr, "  %-18s %llu bytes (%.3f MiB)\n",
-            label, bytes, (double)bytes / 1048576.0);
+    char formatted[64];
+    fprintf(stderr, "  %-18s %llu bytes", label, bytes);
+    if (bytes >= 1024) {
+        format_bytes(formatted, sizeof(formatted), bytes);
+        fprintf(stderr, " (%s)", formatted);
+    }
+    fputc('\n', stderr);
+}
+
+static void print_usage(FILE *out)
+{
+    fputs("Usage: wtime [options] <program> [arguments...]\n"
+          "  -v, --verbose   Show all metrics\n"
+          "  --show-output   Display child output (stdin still gets EOF)\n"
+          "  -h, --help      Show help\n"
+          "  --version       Show version\n"
+          "Example: wtime -v cmd /c dir\n"
+          "Metrics go to stderr; the command's exit code is returned.\n", out);
 }
 
 /* Let the child receive Ctrl+C while the parent waits to report its exit. */
@@ -137,29 +237,39 @@ int wmain(int argc, wchar_t **argv)
     DWORD wait_error;
     DWORD setup_error;
     DWORD times_error, memory_error, io_error, cycles_error, exit_error;
+    wchar_t image_path[32768];
+    DWORD image_size = sizeof(image_path) / sizeof(image_path[0]);
+    BOOL have_image_path;
     wchar_t *command;
     SIZE_T command_bytes;
     double elapsed;
-    int show_output = argc > 1 && !wcscmp(argv[1], L"--show-output");
-    int command_index = show_output ? 2 : 1;
+    char duration[96];
+    int show_output = 0;
+    int verbose = 0;
+    int command_index = 1;
 
-    if (argc == 2 && !wcscmp(argv[1], L"--version")) {
-        printf("wtime %s\n", WTIME_VERSION);
-        return 0;
+    for (; command_index < argc; ++command_index) {
+        const wchar_t *option = argv[command_index];
+        if (!wcscmp(option, L"--verbose") || !wcscmp(option, L"-v"))
+            verbose = 1;
+        else if (!wcscmp(option, L"--show-output"))
+            show_output = 1;
+        else if (!wcscmp(option, L"--version")) {
+            printf("wtime %s\n", WTIME_VERSION);
+            return 0;
+        } else if (!wcscmp(option, L"--help") || !wcscmp(option, L"-h")) {
+            print_usage(stdout);
+            return 0;
+        } else if (!wcscmp(option, L"--")) {
+            ++command_index;
+            break;
+        } else {
+            break;
+        }
     }
-
-    if (argc <= command_index || (argc == 2 &&
-        (!wcscmp(argv[1], L"--help") || !wcscmp(argv[1], L"-h")))) {
-        FILE *out = argc <= command_index ? stderr : stdout;
-        fprintf(out, "Usage: wtime [--show-output] <program> [arguments...]\n"
-                     "       wtime --version\n"
-                     "Example: wtime ls -la\n"
-                     "Shell built-ins: wtime cmd /c dir\n"
-                     "Reports the launched process's metrics to stderr.\n"
-                     "Child stdin is NUL; stdout/stderr are discarded by default.\n"
-                     "--show-output displays child stdout/stderr for debugging.\n"
-                     "Returns the command's exit code; launcher errors return 127.\n");
-        return argc <= command_index ? 127 : 0;
+    if (command_index >= argc) {
+        print_usage(stderr);
+        return 127;
     }
 
     command_bytes = (wcslen(command_tail(command_index)) + 1) * sizeof(wchar_t);
@@ -190,12 +300,25 @@ int wmain(int argc, wchar_t **argv)
     }
 
     QueryPerformanceCounter(&start);
-    if (!CreateProcessW(NULL, command, NULL, NULL, TRUE, EXTENDED_STARTUPINFO_PRESENT,
+    if (!CreateProcessW(NULL, command, NULL, NULL, TRUE,
+                        EXTENDED_STARTUPINFO_PRESENT | CREATE_SUSPENDED,
                         NULL, NULL, &startup.StartupInfo, &process)) {
         DWORD error = GetLastError();
         close_child_io(&startup, child_handles);
         HeapFree(GetProcessHeap(), 0, command);
-        report_error("CreateProcessW", error);
+        report_launch_error(argv[command_index], error);
+        return 127;
+    }
+    /* Capture the actual image path before even a very short command can exit. */
+    have_image_path = QueryFullProcessImageNameW(process.hProcess, 0, image_path, &image_size);
+    if (ResumeThread(process.hThread) == (DWORD)-1) {
+        DWORD error = GetLastError();
+        TerminateProcess(process.hProcess, 127);
+        CloseHandle(process.hThread);
+        CloseHandle(process.hProcess);
+        close_child_io(&startup, child_handles);
+        HeapFree(GetProcessHeap(), 0, command);
+        report_launch_error(argv[command_index], error);
         return 127;
     }
     CloseHandle(process.hThread);
@@ -217,37 +340,60 @@ int wmain(int argc, wchar_t **argv)
     memory_error = GetProcessMemoryInfo(process.hProcess, &memory,
                                        sizeof(memory)) ? 0 : GetLastError();
     io_error = GetProcessIoCounters(process.hProcess, &io) ? 0 : GetLastError();
-    cycles_error = QueryProcessCycleTime(process.hProcess, &cycles)
+    cycles_error = !verbose || QueryProcessCycleTime(process.hProcess, &cycles)
                    ? 0 : GetLastError();
     exit_error = GetExitCodeProcess(process.hProcess, &exit_code)
                  ? 0 : GetLastError();
     CloseHandle(process.hProcess);
 
     elapsed = (double)(end.QuadPart - start.QuadPart) / (double)frequency.QuadPart;
-    fprintf(stderr, "\nwtime (launched process):\n");
-    fprintf(stderr, "  %-18s %.6f s\n", "Elapsed:", elapsed);
+    fputc('\n', stderr);
+    if (have_image_path)
+        print_wide(image_path);
+    else
+        fputs("Executable path unavailable", stderr);
+    fprintf(stderr, " (PID %lu):\n", (unsigned long)process.dwProcessId);
+    format_seconds(duration, sizeof(duration), elapsed);
+    fprintf(stderr, "  %-18s %s\n", verbose ? "Wall time:" : "Elapsed:", duration);
     if (!times_error) {
         double user_time = cpu_seconds(user);
         double kernel_time = cpu_seconds(kernel);
-        fprintf(stderr, "  %-18s %.6f s\n", "User CPU:", user_time);
-        fprintf(stderr, "  %-18s %.6f s\n", "Kernel CPU:", kernel_time);
+        double total_cpu = user_time + kernel_time;
+        if (verbose) {
+            format_seconds(duration, sizeof(duration), user_time);
+            fprintf(stderr, "  %-18s %s\n", "User CPU:", duration);
+            format_seconds(duration, sizeof(duration), kernel_time);
+            fprintf(stderr, "  %-18s %s\n", "Kernel CPU:", duration);
+        } else {
+            format_seconds(duration, sizeof(duration), total_cpu);
+            fprintf(stderr, "  %-18s %s (%.0f%% kernel)\n", "CPU time:", duration,
+                    total_cpu > 0 ? kernel_time / total_cpu * 100.0 : 0.0);
+        }
         if (elapsed > 0)
-            fprintf(stderr, "  %-18s %.4f\n", "Average cores:",
-                    (user_time + kernel_time) / elapsed);
+            fprintf(stderr, "  %-18s %.4f\n", verbose ? "Average cores:" : "Avg cores:",
+                    total_cpu / elapsed);
         else
-            fprintf(stderr, "  Average cores:     unavailable (zero elapsed time)\n");
+            fprintf(stderr, "  %-18s unavailable (zero elapsed time)\n",
+                    verbose ? "Average cores:" : "Avg cores:");
     } else {
-        fprintf(stderr, "  User CPU / kernel CPU / average cores: unavailable\n");
+        fprintf(stderr, "  %s: unavailable\n", verbose ? "User CPU / kernel CPU / average cores"
+                                                       : "CPU time / avg cores");
         report_error("GetProcessTimes", times_error);
     }
     if (!memory_error) {
-        print_bytes("Peak working set:", (unsigned long long)memory.PeakWorkingSetSize);
-        print_bytes("Peak commit:", (unsigned long long)memory.PeakPagefileUsage);
+        if (verbose) {
+            print_bytes("Peak working set:", (unsigned long long)memory.PeakWorkingSetSize);
+            print_bytes("Peak commit:", (unsigned long long)memory.PeakPagefileUsage);
+        } else {
+            char formatted[64];
+            format_bytes(formatted, sizeof(formatted), (unsigned long long)memory.PeakPagefileUsage);
+            fprintf(stderr, "  %-18s %s\n", "Memory:", formatted);
+        }
     } else {
-        fprintf(stderr, "  Peak working set / peak commit: unavailable\n");
+        fprintf(stderr, "  %s: unavailable\n", verbose ? "Peak working set / peak commit" : "Memory");
         report_error("GetProcessMemoryInfo", memory_error);
     }
-    if (!io_error) {
+    if (!io_error && verbose) {
         print_bytes("Read bytes:", (unsigned long long)io.ReadTransferCount);
         print_bytes("Write bytes:", (unsigned long long)io.WriteTransferCount);
         fprintf(stderr, "  %-18s %llu\n", "Read I/O ops:",
@@ -256,13 +402,18 @@ int wmain(int argc, wchar_t **argv)
                 (unsigned long long)io.WriteOperationCount);
         fprintf(stderr, "  %-18s %llu\n", "Other I/O ops:",
                 (unsigned long long)io.OtherOperationCount);
+    } else if (!io_error) {
+        char read_bytes[64], write_bytes[64];
+        format_bytes(read_bytes, sizeof(read_bytes), (unsigned long long)io.ReadTransferCount);
+        format_bytes(write_bytes, sizeof(write_bytes), (unsigned long long)io.WriteTransferCount);
+        fprintf(stderr, "  %-18s %s / %s\n", "Read/Write:", read_bytes, write_bytes);
     } else {
-        fprintf(stderr, "  Read bytes / write bytes / I/O ops: unavailable\n");
+        fprintf(stderr, "  %s: unavailable\n", verbose ? "Read bytes / write bytes / I/O ops" : "Read/Write");
         report_error("GetProcessIoCounters", io_error);
     }
-    if (!cycles_error)
+    if (verbose && !cycles_error)
         fprintf(stderr, "  %-18s %llu\n", "CPU cycles:", (unsigned long long)cycles);
-    else {
+    else if (verbose) {
         fprintf(stderr, "  CPU cycles:        unavailable\n");
         report_error("QueryProcessCycleTime", cycles_error);
     }
@@ -271,7 +422,7 @@ int wmain(int argc, wchar_t **argv)
         report_error("GetExitCodeProcess", exit_error);
         return 127;
     }
-    fprintf(stderr, "  %-18s %lu (0x%08lX)\n", "Exit code:",
-            (unsigned long)exit_code, (unsigned long)exit_code);
+    if (verbose)
+        fprintf(stderr, "  %-18s %lu\n", "Exit code:", (unsigned long)exit_code);
     return (int)exit_code;
 }

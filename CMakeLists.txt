@@ -38,7 +38,7 @@ if(BUILD_TESTING)
     find_program(WTIME_PWSH NAMES pwsh REQUIRED)
     add_executable(wtime_probe tests/probe.c)
     wtime_configure_target(wtime_probe)
-    foreach(test_case IN ITEMS help version usage missing exit arguments streams metrics)
+    foreach(test_case IN ITEMS help version usage missing exit arguments streams metrics compact identity)
         add_test(NAME cli.${test_case}
             COMMAND "${WTIME_PWSH}" -NoLogo -NoProfile -File
                 "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration.ps1"
@@ -47,6 +47,10 @@ if(BUILD_TESTING)
                 -Case "${test_case}" -Version "${PROJECT_VERSION}")
         set_tests_properties(cli.${test_case} PROPERTIES TIMEOUT 45)
     endforeach()
+    add_executable(wtime_format_test tests/format.c)
+    wtime_configure_target(wtime_format_test)
+    target_link_libraries(wtime_format_test PRIVATE psapi)
+    add_test(NAME format.output COMMAND wtime_format_test)
 endif()
 
 install(TARGETS wtime RUNTIME DESTINATION bin)

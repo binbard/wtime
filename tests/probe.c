@@ -60,6 +60,10 @@ int wmain(int argc, wchar_t **argv)
         return 2;
     if (!wcscmp(argv[1], L"exit") && argc == 3)
         ExitProcess((DWORD)wcstoul(argv[2], NULL, 0));
+    if (!wcscmp(argv[1], L"identity")) {
+        printf("%lu\n", (unsigned long)GetCurrentProcessId());
+        return 0;
+    }
     if (!wcscmp(argv[1], L"arguments")) {
         printf("%d\n", argc - 2);
         for (i = 2; i < argc; ++i) {
